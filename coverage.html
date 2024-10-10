@@ -1,0 +1,442 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>http: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/JMURv/simple-s3/internal/hdl/http/hdl.go (89.9%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package http
+
+import (
+        "context"
+        _ "github.com/JMURv/simple-s3/docs"
+        "github.com/JMURv/simple-s3/pkg/config"
+        "github.com/JMURv/simple-s3/pkg/model"
+        u "github.com/JMURv/simple-s3/pkg/utils"
+        utils "github.com/JMURv/simple-s3/pkg/utils/http"
+        "github.com/JMURv/simple-s3/pkg/utils/slugify"
+        swag "github.com/swaggo/http-swagger"
+        "io"
+        "log"
+        "net/http"
+        "os"
+        "path/filepath"
+        "strings"
+        "time"
+)
+
+type Handler struct {
+        port     string
+        server   *http.Server
+        savePath string
+        config   *config.HTTPConfig
+}
+
+func New(port string, savePath string, config *config.HTTPConfig) *Handler <span class="cov8" title="1">{
+        return &amp;Handler{
+                port:     port,
+                savePath: savePath,
+                config:   config,
+        }
+}</span>
+
+func (h *Handler) Start(ctx context.Context) <span class="cov8" title="1">{
+        mux := http.NewServeMux()
+        mux.HandleFunc("/swagger/", swag.WrapHandler)
+
+        mux.HandleFunc("/list", h.listFiles)
+        mux.HandleFunc("/search", h.searchFiles)
+        mux.HandleFunc("/upload", h.createFile)
+        mux.HandleFunc("/delete", h.deleteFile)
+        mux.HandleFunc("/stream/uploads/", h.stream)
+        mux.Handle("/uploads/", http.StripPrefix("/uploads", http.FileServer(http.Dir(h.savePath))))
+
+        h.server = &amp;http.Server{
+                Addr:    h.port,
+                Handler: mux,
+        }
+
+        go func() </span><span class="cov8" title="1">{
+                &lt;-ctx.Done()
+                if err := h.server.Shutdown(ctx); err != nil </span><span class="cov0" title="0">{
+                        log.Fatalf("Error shutting down server: %s\n", err)
+                }</span>
+        }()
+
+        <span class="cov8" title="1">log.Printf("Server is running on port %v\n", h.port)
+        if err := h.server.ListenAndServe(); err != nil &amp;&amp; err != http.ErrServerClosed </span><span class="cov0" title="0">{
+                log.Fatalf("Error starting server: %s\n", err)
+        }</span>
+}
+
+// stream streams a media file based on the given path
+// @Summary Stream a media file
+// @Description Streams a media file for the given path
+// @Param path path string true "File path"
+// @Produce  media/*
+// @Success 200
+// @Failure 404 {object} utils.ErrorResponse
+// @Failure 415 {object} utils.ErrorResponse
+// @Router /stream/uploads/{path} [get]
+func (h *Handler) stream(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        name := r.URL.Path[len("/stream/uploads/"):]
+        path := filepath.Join(h.savePath, name)
+
+        file, err := os.Open(path)
+        if err != nil </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusNotFound, ErrRetrievingFile)
+                return
+        }</span>
+        <span class="cov8" title="1">defer file.Close()
+
+        switch filepath.Ext(name) </span>{
+        case ".jpg", ".jpeg":<span class="cov8" title="1">
+                w.Header().Set("Content-Type", "image/jpeg")</span>
+        case ".png":<span class="cov8" title="1">
+                w.Header().Set("Content-Type", "image/png")</span>
+        case ".gif":<span class="cov8" title="1">
+                w.Header().Set("Content-Type", "image/gif")</span>
+        case ".mp4":<span class="cov8" title="1">
+                w.Header().Set("Content-Type", "video/mp4")</span>
+        case ".webm":<span class="cov8" title="1">
+                w.Header().Set("Content-Type", "video/webm")</span>
+        default:<span class="cov8" title="1">
+                utils.ErrResponse(w, http.StatusUnsupportedMediaType, ErrUnsupportedMediaType)</span>
+        }
+        <span class="cov8" title="1">w.Header().Set("Transfer-Encoding", "chunked")
+
+        log.Println("Streaming mediafile: ", name)
+        buffer := make([]byte, h.config.MaxStreamBuffer)
+        for </span><span class="cov8" title="1">{
+                n, err := file.Read(buffer)
+                if err != nil &amp;&amp; err != io.EOF </span><span class="cov0" title="0">{
+                        utils.ErrResponse(w, http.StatusInternalServerError, ErrInternal)
+                        return
+                }</span>
+                <span class="cov8" title="1">if n == 0 </span><span class="cov8" title="1">{
+                        break</span>
+                }
+
+                <span class="cov8" title="1">if _, err := w.Write(buffer[:n]); err != nil </span><span class="cov0" title="0">{
+                        log.Println("Error writing chunk:", err)
+                        return
+                }</span>
+
+                <span class="cov8" title="1">if flusher, ok := w.(http.Flusher); ok </span><span class="cov8" title="1">{
+                        flusher.Flush()
+                }</span>
+        }
+}
+
+// searchFiles search files by name in a directory with pagination
+// @Summary Search files
+// @Description Retrieve a list of files matching the given name from a directory with pagination
+// @Param q query string true "Search query"
+// @Param path query string false "Directory path"
+// @Param page query int false "Page number" default(1)
+// @Param size query int false "Number of items per page" default(10)
+// @Success 200 {object} utils.PaginatedResponse
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /search [get]
+func (h *Handler) searchFiles(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        q := strings.Trim(r.URL.Query().Get("q"), " /\\")
+        if q == "" </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrMissingQuery)
+                return
+        }</span>
+
+        <span class="cov8" title="1">path := strings.Trim(r.URL.Query().Get("path"), " /\\")
+        if !u.IsValidPath(path) </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrInvalidPath)
+                return
+        }</span>
+
+        <span class="cov8" title="1">paths, err := u.ListFilesRecursive(
+                filepath.Join(h.savePath, path),
+        )
+        if err != nil </span><span class="cov8" title="1">{
+                log.Println("Error reading directory: ", err)
+                utils.ErrResponse(w, http.StatusInternalServerError, ErrReadingDir)
+                return
+        }</span>
+
+        <span class="cov8" title="1">paths = u.SearchBySubStr(paths, q)
+        page, size := utils.ParsePaginationParams(
+                r, h.config.DefaultPage,
+                h.config.DefaultSize,
+        )
+
+        count := len(paths)
+        start := (page - 1) * size
+        if start &gt; count </span><span class="cov8" title="1">{
+                start = count
+        }</span>
+
+        <span class="cov8" title="1">end := start + size
+        if end &gt; count </span><span class="cov8" title="1">{
+                end = count
+        }</span>
+
+        <span class="cov8" title="1">totalPages := (count + size - 1) / size
+        utils.SuccessDataResponse(
+                w, http.StatusOK, utils.PaginatedResponse{
+                        Data:        paths[start:end],
+                        Count:       count,
+                        TotalPages:  totalPages,
+                        CurrentPage: page,
+                        HasNextPage: page &lt; totalPages,
+                },
+        )</span>
+}
+
+// listFiles lists all files in a directory with pagination
+// @Summary List files with pagination
+// @Description Retrieve a list of files from a directory with pagination
+// @Param path query string false "Directory path"
+// @Param page query int false "Page number" default(1)
+// @Param size query int false "Number of items per page" default(10)
+// @Success 200 {object} utils.PaginatedResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /list [get]
+func (h *Handler) listFiles(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        page, size := utils.ParsePaginationParams(
+                r, h.config.DefaultPage,
+                h.config.DefaultSize,
+        )
+
+        path := strings.Trim(r.URL.Query().Get("path"), " /\\")
+        if !u.IsValidPath(path) </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrInvalidPath)
+                return
+        }</span>
+
+        <span class="cov8" title="1">files, err := u.ListFilesRecursive(
+                filepath.Join(h.savePath, path),
+        )
+        if err != nil </span><span class="cov8" title="1">{
+                log.Println("Error reading directory: ", err)
+                utils.ErrResponse(w, http.StatusInternalServerError, ErrReadingDir)
+                return
+        }</span>
+
+        <span class="cov8" title="1">count := len(files)
+        start := (page - 1) * size
+        if start &gt; count </span><span class="cov8" title="1">{
+                start = count
+        }</span>
+
+        <span class="cov8" title="1">end := start + size
+        if end &gt; count </span><span class="cov8" title="1">{
+                end = count
+        }</span>
+
+        <span class="cov8" title="1">totalPages := (count + size - 1) / size
+        utils.SuccessDataResponse(
+                w, http.StatusOK, utils.PaginatedResponse{
+                        Data:        files[start:end],
+                        Count:       count,
+                        TotalPages:  totalPages,
+                        CurrentPage: page,
+                        HasNextPage: page &lt; totalPages,
+                },
+        )</span>
+}
+
+// createFile uploads a new file to the server
+// @Summary Upload a new file
+// @Description Uploads a file to a specified path
+// @Accept multipart/form-data
+// @Param path formData string false "Directory path"
+// @Param file formData file true "File to upload"
+// @Success 201 {object} model.FileRes
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 409 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /upload [post]
+func (h *Handler) createFile(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        if r.Method != http.MethodPost </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusMethodNotAllowed, ErrParsingForm)
+                return
+        }</span>
+
+        <span class="cov8" title="1">r.Body = http.MaxBytesReader(w, r.Body, h.config.MaxUploadSize)
+        if err := r.ParseMultipartForm(h.config.MaxUploadSize); err != nil </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrFileTooBig)
+                return
+        }</span>
+
+        <span class="cov8" title="1">path := h.savePath
+        if reqPath := r.FormValue("path"); reqPath != "" </span><span class="cov8" title="1">{
+                if !u.IsValidPath(reqPath) </span><span class="cov8" title="1">{
+                        utils.ErrResponse(w, http.StatusBadRequest, ErrInvalidPath)
+                        return
+                }</span>
+                <span class="cov8" title="1">path = filepath.Join(h.savePath, strings.Trim(reqPath, " /\\"))</span>
+        }
+
+        <span class="cov8" title="1">if err := os.MkdirAll(path, os.ModePerm); err != nil </span><span class="cov0" title="0">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrCreatingDir)
+                return
+        }</span>
+
+        <span class="cov8" title="1">file, handler, err := r.FormFile("file")
+        if err != nil </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrRetrievingFile)
+                return
+        }</span>
+        <span class="cov8" title="1">defer file.Close()
+
+        dstPath := filepath.Join(path, slugify.Filename(handler.Filename))
+        if _, err = os.Stat(dstPath); err == nil </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusConflict, ErrAlreadyExists)
+                return
+        }</span>
+
+        <span class="cov8" title="1">dst, err := os.Create(dstPath)
+        if err != nil </span><span class="cov0" title="0">{
+                utils.ErrResponse(w, http.StatusInternalServerError, ErrInternal)
+                return
+        }</span>
+        <span class="cov8" title="1">defer dst.Close()
+
+        if _, err = io.Copy(dst, file); err != nil </span><span class="cov0" title="0">{
+                utils.ErrResponse(w, http.StatusInternalServerError, ErrInternal)
+                return
+        }</span>
+
+        <span class="cov8" title="1">utils.SuccessDataResponse(
+                w, http.StatusCreated, &amp;model.FileRes{
+                        Path:    "/" + dstPath,
+                        ModTime: time.Now().Unix(),
+                },
+        )</span>
+}
+
+// deleteFile deletes a specified file
+// @Summary Delete a file
+// @Description Deletes a file from the server
+// @Param path query string true "File path"
+// @Success 204
+// @Failure 400 {object} utils.ErrorResponse
+// @Failure 404 {object} utils.ErrorResponse
+// @Failure 500 {object} utils.ErrorResponse
+// @Router /delete [delete]
+func (h *Handler) deleteFile(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        if r.Method != http.MethodDelete </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusMethodNotAllowed, ErrInvalidReqMethod)
+                return
+        }</span>
+
+        <span class="cov8" title="1">path := strings.Trim(r.URL.Query().Get("path"), " /\\")
+        if path == "" </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusBadRequest, ErrPathNotProvided)
+                return
+        }</span>
+        <span class="cov8" title="1">if err := os.Remove(path); err != nil &amp;&amp; os.IsNotExist(err) </span><span class="cov8" title="1">{
+                utils.ErrResponse(w, http.StatusNotFound, err)
+                return
+        }</span> else<span class="cov8" title="1"> if err != nil </span><span class="cov0" title="0">{
+                utils.ErrResponse(w, http.StatusInternalServerError, err)
+                return
+        }</span>
+
+        <span class="cov8" title="1">log.Printf("File %s deleted successfully\n", path)
+        utils.SuccessResponse(w, http.StatusNoContent, "OK")</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
